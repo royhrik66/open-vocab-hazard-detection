@@ -2,7 +2,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-from hazard_eval import (build_subset, expand_labels, iou, match_label,
+from hazard_eval import (expand_labels, iou, match_label, pick_images,
                          precision_recall_f1, score)
 
 TERMS = ["car", "person", "rider", "bicycle", "motorcycle", "traffic light", "traffic sign"]
@@ -28,24 +28,23 @@ def test_expand_labels_copies_ties():
 
 
 def test_score_uses_each_truth_once():
-    images = [{"id": 0, "gt": [{"cat": "car", "box": [0, 0, 10, 10]},
-                               {"cat": "rider", "box": [50, 50, 60, 60]}]}]
-    dets = [{"id": 0, "cat": "car", "box": [0, 0, 10, 10], "score": 0.9},
-            {"id": 0, "cat": "car", "box": [0, 0, 10, 9], "score": 0.8}]
+    images = [{"id": 0, "gt": [{"name": "car", "box": [0, 0, 10, 10]},
+                               {"name": "rider", "box": [50, 50, 60, 60]}]}]
+    dets = [{"id": 0, "name": "car", "box": [0, 0, 10, 10], "score": 0.9},
+            {"id": 0, "name": "car", "box": [0, 0, 10, 9], "score": 0.8}]
     stats = score(dets, images)
     assert stats["car"] == {"tp": 1, "fp": 1, "fn": 0}
     assert stats["rider"]["fn"] == 1
     assert precision_recall_f1(stats) == (0.5, 0.5, 0.5)
 
 
-def test_build_subset_is_balanced_and_repeatable():
-    def rec(i, cat, time):
-        return {"name": f"{i}.jpg", "attributes": {"weather": "clear", "timeofday": time},
-                "labels": [{"category": cat, "box2d": {"x1": 0, "y1": 0, "x2": 5, "y2": 5}}]}
-    records = ([rec(i, "rider", "daytime") for i in range(20)]
-               + [rec(i, "car", "night") for i in range(20, 40)]
-               + [rec(i, "car", "daytime") for i in range(40, 60)])
-    a, b = build_subset(records, 10), build_subset(records, 10)
-    assert [x["name"] for x in a] == [x["name"] for x in b]
-    assert sum(x["gt"][0]["cat"] == "rider" for x in a) == 5
-    assert all(int(x["name"][:-4]) < 40 for x in a)
+def test_pick_images_is_balanced_and_in_order():
+    def item(i, name, time):
+        return {"path": i, "gt": [{"name": name, "box": [0, 0, 5, 5]}],
+                "weather": "clear", "timeofday": time}
+    samples = ([item(i, "rider", "daytime") for i in range(20)]
+               + [item(i, "car", "daytime") for i in range(20, 40)]
+               + [item(i, "car", "night") for i in range(40, 60)])
+    rare, hard = pick_images(samples, 10)
+    assert [x["path"] for x in rare] == [0, 1, 2, 3, 4]
+    assert [x["path"] for x in hard] == [40, 41, 42, 43, 44]
