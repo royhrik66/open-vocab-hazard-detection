@@ -1,9 +1,8 @@
-"""Subset selection, label matching and scoring for the hazard detection study.
+"""Image selection, label matching and scoring for the hazard detection study.
 
 Plain Python only, so it can be tested without a GPU or the dataset.
 """
 import collections
-import random
 import re
 
 BDD_CLASSES = ["pedestrian", "rider", "car", "truck", "bus", "train",
@@ -12,41 +11,26 @@ RARE = ["rider", "motorcycle", "bicycle", "train"]
 WEATHER_HARD = {"rainy", "snowy", "foggy"}
 
 
-def ground_truth(record):
-    """Return the labelled boxes of one BDD100K detection record."""
-    boxes = []
-    for label in record.get("labels") or []:
-        b = label.get("box2d")
-        if b and label.get("category") in BDD_CLASSES:
-            boxes.append({"cat": label["category"],
-                          "box": [b["x1"], b["y1"], b["x2"], b["y2"]]})
-    return boxes
+def pick_images(samples, n_images=150):
+    """Pick half the images for rare classes and half for night or bad weather.
 
-
-def build_subset(records, n_images=150, seed=42):
-    """Pick half the images for rare classes and half for night or bad weather."""
-    rare, hard = [], []
-    for rec in records:
-        gt = ground_truth(rec)
-        if not gt:
-            continue
-        attrs = rec.get("attributes") or {}
-        item = {"name": rec["name"], "gt": gt,
-                "weather": attrs.get("weather"),
-                "timeofday": attrs.get("timeofday")}
-        if any(g["cat"] in RARE for g in gt):
-            rare.append(item)
-        elif item["weather"] in WEATHER_HARD or item["timeofday"] == "night":
-            hard.append(item)
-    rng = random.Random(seed)
-    rng.shuffle(rare)
-    rng.shuffle(hard)
+    `samples` yields dicts with "path", "gt", "weather" and "timeofday". Images
+    are taken in dataset order, so the same data always gives the same subset.
+    """
     half = n_images // 2
-    subset = rare[:half] + hard[:n_images - half]
-    rng.shuffle(subset)
-    for i, item in enumerate(subset):
-        item["id"] = i
-    return subset
+    rare, hard = [], []
+    for item in samples:
+        if len(rare) >= half and len(hard) >= n_images - half:
+            break
+        if not item["gt"]:
+            continue
+        has_rare = any(g["name"] in RARE for g in item["gt"])
+        is_hard = item["weather"] in WEATHER_HARD or item["timeofday"] == "night"
+        if has_rare and len(rare) < half:
+            rare.append(item)
+        elif is_hard and len(hard) < n_images - half:
+            hard.append(item)
+    return rare, hard
 
 
 def match_label(span, terms):
@@ -83,8 +67,8 @@ def score(detections, images, iou_thr=0.5):
     stats = {c: {"tp": 0, "fp": 0, "fn": 0} for c in BDD_CLASSES}
     for img in images:
         for c in BDD_CLASSES:
-            truth = [g["box"] for g in img["gt"] if g["cat"] == c]
-            preds = sorted((d for d in by_image[img["id"]] if d["cat"] == c),
+            truth = [g["box"] for g in img["gt"] if g["name"] == c]
+            preds = sorted((d for d in by_image[img["id"]] if d["name"] == c),
                            key=lambda d: -d["score"])
             used = set()
             for p in preds:
