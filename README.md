@@ -42,12 +42,11 @@ Scores use an IoU threshold of 0.5. The rare classes are rider, motorcycle, bicy
 ## Run it
 
 1. Open the notebook in [Google Colab](https://colab.research.google.com/github/royhrik66/open-vocab-hazard-detection/blob/main/notebooks/hazard_detection.ipynb) and choose a T4 GPU.
-2. Download the BDD100K Detection 2020 labels from the [official site](https://bdd-data.berkeley.edu) and upload `det_val.json` when asked.
-3. Run the cells in order.
+2. Run the cells in order. The notebook downloads 3,000 BDD100K images with their labels, then picks the 150 it needs.
 
 Run the tests with `pip install pytest`, then `pytest`.
 
-**Note on reproducing the results:** the scores above come from the project report. The notebook has been reorganised since then and has not yet been rerun from start to finish, so a new run may select different images and give slightly different scores.
+**Note on reproducing the results:** the scores above come from the project report. The notebook uses the same settings, but it has been tidied since then and has not yet been rerun from start to finish, so a new run may give slightly different scores.
 
 ## Limitations
 
